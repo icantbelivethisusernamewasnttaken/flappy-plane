@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Flappy Plane — NYC Airspace</title>
+<meta name="description" content="Fly a 767 through the Manhattan skyline and dodge the towers.">
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a1021">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Flappy Plane">
+
+<style>
+  :root {
+    --bg-deep: #060a14;
+    --bg-panel: #0e1526;
+    --bezel-edge: #1b2440;
+    --accent-amber: #ffb238;
+    --text-soft: #aab6d1;
+    --line: rgba(255, 178, 56, 0.16);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    height: 100%;
+    overscroll-behavior: none;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+             max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    background:
+      radial-gradient(ellipse 900px 500px at 50% -10%, #142042 0%, transparent 60%),
+      var(--bg-deep);
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+    color: var(--text-soft);
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .cabinet {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: min(100vw, calc((100vh) * 480 / 640));
+    width: min(100vw, calc((100dvh) * 480 / 640));
+    max-width: 480px;
+  }
+
+  .status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-soft);
+    padding: 0 2px;
+  }
+
+  .status-row .dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-amber);
+    margin-right: 6px;
+    box-shadow: 0 0 6px var(--accent-amber);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .status-row .dot { animation: none; }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  .screen-frame {
+    position: relative;
+    width: 100%;
+    padding: 8px;
+    border-radius: 18px;
+    background: linear-gradient(155deg, var(--bezel-edge), var(--bg-panel) 55%);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.06) inset,
+      0 20px 50px -20px rgba(0, 0, 0, 0.8),
+      0 0 0 1px var(--line);
+  }
+
+  #wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 480 / 640;
+    border-radius: 11px;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(#7ec8f2 0%, #bfe4fa 60%, #d9f0ff 100%);
+    touch-action: none;
+  }
+
+  #overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    text-align: center;
+    pointer-events: none;
+    font-family: 'Segoe UI', Arial, sans-serif;
+  }
+  #overlay h1 {
+    font-size: clamp(24px, 6.5vw, 34px);
+    margin: 0 0 8px;
+  }
+  #overlay p {
+    margin: 4px 0;
+    font-size: clamp(13px, 3.2vw, 16px);
+  }
+  #score {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    color: #fff;
+    font-size: clamp(24px, 6vw, 32px);
+    font-weight: bold;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+  }
+  #best {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    text-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    background: rgba(0,0,0,0.25);
+    padding: 4px 10px;
+    border-radius: 12px;
+  }
+
+  .caption {
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-align: center;
+    color: var(--text-soft);
+    opacity: 0.75;
+  }
+  .caption b { color: var(--accent-amber); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="cabinet">
+  <div class="status-row">
+    <span><span class="dot"></span>N.Y.C. AIRSPACE — LIVE</span>
+    <span id="hud-best">BEST 0</span>
+  </div>
+
+  <div class="screen-frame">
+    <div id="wrap">
+      <canvas id="game"></canvas>
+      <div id="score">0</div>
+      <div id="best">BEST 0</div>
+      <div id="overlay">
+        <h1>Flappy Plane</h1>
+        <p>Tap or press Space to fly</p>
+        <p>Dodge the towers!</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="caption">CLEARANCE REQUIRED — <b>SPACE</b> / <b>TAP</b> TO FLAP</div>
+</div>
+
+<script>
+const GAME_W = 480, GAME_H = 640;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const hudBestEl = document.getElementById('hud-best');
+const W = GAME_W, H = GAME_H;
+
+function fitCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = GAME_W * dpr;
+  canvas.height = GAME_H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+fitCanvas();
+window.addEventListener('resize', fitCanvas);
+window.addEventListener('orientationchange', fitCanvas);
+
+const GRAVITY = 0.07;
+const FLAP = -3.2;
+const TOWER_GAP = 165;
+const TOWER_WIDTH = 70;
+const TOWER_SPACING = 330;
+const SCROLL_SPEED = 1.8;
+const GROUND_HEIGHT = 60;
+
+let plane, towers, score, best, state, frame, particles;
+
+function loadBest() {
+  try { return parseInt(localStorage.getItem('flappyPlaneBest') || '0', 10); }
+  catch (e) { return 0; }
+}
+function saveBest(v) {
+  try { localStorage.setItem('flappyPlaneBest', v); } catch (e) {}
+}
+function setBestDisplay(v) {
+  bestEl.textContent = 'BEST ' + v;
+  hudBestEl.textContent = 'BEST ' + v;
+}
+
+function reset() {
+  plane = { x: 90, y: H / 2, vy: 0, angle: 0 };
+  towers = [];
+  particles = [];
+  score = 0;
+  frame = 0;
+  state = 'ready'; // ready | playing | dead
+  scoreEl.textContent = '0';
+  setBestDisplay(best);
+  spawnTower(W + 100);
+  spawnTower(W + 100 + TOWER_SPACING);
+  spawnTower(W + 100 + TOWER_SPACING * 2);
+  overlay.style.display = 'flex';
+  overlay.innerHTML = '<h1>Flappy Plane</h1><p>Tap or press Space to fly</p><p>Dodge the towers!</p>' +
+    (best > 0 ? '<p>Best: ' + best + '</p>' : '');
+}
+
+function spawnTower(x) {
+  const margin = 60;
+  const gapCenter = margin + Math.random() * (H - GROUND_HEIGHT - margin * 2 - TOWER_GAP) + TOWER_GAP / 2;
+  towers.push({ x, gapCenter, passed: false });
+}
+
+function flap() {
+  if (state === 'ready') {
+    state = 'playing';
+    overlay.style.display = 'none';
+  }
+  if (state === 'dead') {
+    reset();
+    return;
+  }
+  if (state === 'playing') {
+    plane.vy = FLAP;
+  }
+}
+
+function die() {
+  if (state !== 'playing') return;
+  state = 'dead';
+  spawnExplosion(plane.x, plane.y);
+
+  const isNewBest = score > best;
+  best = Math.max(best, score);
+  saveBest(best);
+  setBestDisplay(best);
+
+  setTimeout(() => {
+    if (state !== 'dead') return;
+    overlay.style.display = 'flex';
+    overlay.innerHTML =
+      '<h1>Crashed!</h1>' +
+      '<p>Score: ' + score + '</p>' +
+      (isNewBest && score > 0
+        ? '<p style="color:#ffd85c;">New Best!</p>'
+        : '<p>Best: ' + best + '</p>') +
+      '<p>Tap or press Space to try again</p>';
+  }, 500);
+}
+
+function spawnExplosion(x, y) {
+  const colors = ['#ff6b35', '#f7931e', '#ffd23f', '#e8e8e8', '#8a8a8a'];
+  for (let i = 0; i < 28; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.5 + Math.random() * 4.5;
+    particles.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 1,
+      life: 0,
+      maxLife: 30 + Math.random() * 25,
+      size: 2 + Math.random() * 3.5,
+      color: colors[Math.floor(Math.random() * colors.length)],
+    });
+  }
+  particles.push({ flash: true, x, y, life: 0, maxLife: 14, size: 4 });
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life++;
+    if (p.life > p.maxLife) { particles.splice(i, 1); continue; }
+    if (p.flash) continue;
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.12;
+    p.vx *= 0.97;
+  }
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const t = p.life / p.maxLife;
+    if (p.flash) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      const r = p.size + t * 40;
+      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+      grad.addColorStop(0.4, 'rgba(255,200,80,0.6)');
+      grad.addColorStop(1, 'rgba(255,200,80,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - t);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * (1 - t * 0.6), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function update() {
+  if (state !== 'playing') return;
+  frame++;
+
+  plane.vy += GRAVITY;
+  plane.y += plane.vy;
+  plane.angle = Math.max(-0.4, Math.min(1.1, plane.vy / 12));
+
+  if (plane.y - 16 < 0) {
+    plane.y = 16;
+    plane.vy = 0;
+  }
+  if (plane.y + 16 > H - GROUND_HEIGHT) {
+    plane.y = H - GROUND_HEIGHT - 16;
+    die();
+  }
+
+  for (const t of towers) {
+    t.x -= SCROLL_SPEED;
+
+    if (!t.passed && t.x + TOWER_WIDTH < plane.x - 18) {
+      t.passed = true;
+      score++;
+      scoreEl.textContent = score;
+      if (score > best) {
+        best = score;
+        setBestDisplay(best);
+      }
+    }
+
+    const planeLeft = plane.x - 18, planeRight = plane.x + 18;
+    const planeTop = plane.y - 12, planeBottom = plane.y + 12;
+    const towerLeft = t.x, towerRight = t.x + TOWER_WIDTH;
+    const gapTop = t.gapCenter - TOWER_GAP / 2;
+    const gapBottom = t.gapCenter + TOWER_GAP / 2;
+
+    if (planeRight > towerLeft && planeLeft < towerRight) {
+      if (planeTop < gapTop || planeBottom > gapBottom) {
+        die();
+      }
+    }
+  }
+
+  if (towers.length && towers[0].x < -TOWER_WIDTH) {
+    towers.shift();
+    spawnTower(towers[towers.length - 1].x + TOWER_SPACING);
+  }
+}
+
+function drawTower(t) {
+  const gapTop = t.gapCenter - TOWER_GAP / 2;
+  const gapBottom = t.gapCenter + TOWER_GAP / 2;
+
+  const grad = ctx.createLinearGradient(t.x, 0, t.x + TOWER_WIDTH, 0);
+  grad.addColorStop(0, '#8a8f99');
+  grad.addColorStop(0.5, '#c7ccd6');
+  grad.addColorStop(1, '#8a8f99');
+  ctx.fillStyle = grad;
+
+  ctx.fillRect(t.x, 0, TOWER_WIDTH, gapTop);
+  ctx.fillStyle = '#5f6470';
+  ctx.fillRect(t.x - 6, gapTop - 18, TOWER_WIDTH + 12, 18);
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(t.x, gapBottom, TOWER_WIDTH, H - GROUND_HEIGHT - gapBottom);
+  ctx.fillStyle = '#5f6470';
+  ctx.fillRect(t.x - 6, gapBottom, TOWER_WIDTH + 12, 18);
+
+  ctx.fillStyle = 'rgba(60,64,74,0.55)';
+  for (let y = 10; y < gapTop - 10; y += 22) {
+    ctx.fillRect(t.x + 12, y, 12, 10);
+    ctx.fillRect(t.x + TOWER_WIDTH - 24, y, 12, 10);
+  }
+  for (let y = gapBottom + 26; y < H - GROUND_HEIGHT - 10; y += 22) {
+    ctx.fillRect(t.x + 12, y, 12, 10);
+    ctx.fillRect(t.x + TOWER_WIDTH - 24, y, 12, 10);
+  }
+}
+
+function drawPlane() {
+  ctx.save();
+  ctx.translate(plane.x, plane.y);
+  ctx.rotate(plane.angle);
+
+  ctx.fillStyle = '#1b3a6b';
+  ctx.beginPath();
+  ctx.moveTo(-20, -1);
+  ctx.lineTo(-30, -16);
+  ctx.lineTo(-23, -16);
+  ctx.lineTo(-14, -2);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#d8dde3';
+  ctx.beginPath();
+  ctx.moveTo(-18, 2);
+  ctx.lineTo(-28, 8);
+  ctx.lineTo(-22, 8);
+  ctx.lineTo(-14, 3);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#c7ccd3';
+  ctx.beginPath();
+  ctx.moveTo(-2, 5);
+  ctx.lineTo(-16, 18);
+  ctx.lineTo(-6, 18);
+  ctx.lineTo(6, 6);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#4a4f58';
+  ctx.beginPath();
+  ctx.ellipse(-4, 13, 6, 3.2, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#22262c';
+  ctx.beginPath();
+  ctx.ellipse(-8.5, 14.6, 2, 2.6, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#e9ebee';
+  ctx.beginPath();
+  ctx.moveTo(24, 0);
+  ctx.quadraticCurveTo(20, -7, -22, -6.5);
+  ctx.quadraticCurveTo(-27, 0, -22, 6.5);
+  ctx.quadraticCurveTo(20, 7, 24, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#c3c8cf';
+  ctx.beginPath();
+  ctx.moveTo(-20, 4.5);
+  ctx.quadraticCurveTo(0, 8, 22, 2);
+  ctx.quadraticCurveTo(20, 6, -20, 6.5);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#1b3a6b';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-22, -1.5);
+  ctx.lineTo(22, -1.5);
+  ctx.stroke();
+
+  ctx.fillStyle = '#3d5b7a';
+  ctx.beginPath();
+  ctx.ellipse(17, -2.5, 3.4, 2.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#5c7690';
+  for (let x = 9; x > -18; x -= 4.5) {
+    ctx.beginPath();
+    ctx.arc(x, -2.5, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#f5f6f8';
+  ctx.beginPath();
+  ctx.ellipse(20, -2, 4, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawGround() {
+  ctx.fillStyle = '#c9a24a';
+  ctx.fillRect(0, H - GROUND_HEIGHT, W, GROUND_HEIGHT);
+  ctx.fillStyle = '#8fae3f';
+  ctx.fillRect(0, H - GROUND_HEIGHT, W, 10);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  const offset = (frame * SCROLL_SPEED) % 40;
+  for (let x = -offset; x < W; x += 40) {
+    ctx.fillRect(x, H - GROUND_HEIGHT + 14, 20, 6);
+  }
+}
+
+function drawClouds() {
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  for (let i = 0; i < 4; i++) {
+    const cx = ((i * 160 + (frame * 0.4)) % (W + 120)) - 60;
+    const cy = 60 + i * 80 % 200;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 26, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 20, cy + 4, 18, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx - 18, cy + 4, 18, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+const SKYLINE_PATTERN_W = 520;
+
+function skylineWindows(x, yTop, w, baseY) {
+  ctx.fillStyle = 'rgba(255, 214, 140, 0.55)';
+  const winW = 3, winH = 5, gapX = 8, gapY = 11;
+  let row = 0;
+  for (let wy = yTop + 8; wy < baseY - 6; wy += gapY, row++) {
+    let col = 0;
+    for (let wx = x + 5; wx < x + w - 5; wx += gapX, col++) {
+      if ((row + col) % 4 === 0) continue;
+      ctx.fillRect(wx, wy, winW, winH);
+    }
+  }
+}
+
+function drawFlatBuilding(x, baseY, w, h) {
+  const yTop = baseY - h;
+  ctx.fillStyle = '#3d4f6e';
+  ctx.fillRect(x, yTop, w, h);
+  skylineWindows(x, yTop, w, baseY);
+}
+
+function drawTieredTower(x, baseY, w, h) {
+  const bodyH = h * 0.55, tier1H = h * 0.2, tier2H = h * 0.15, spireH = h * 0.1;
+  const bodyTop = baseY - bodyH;
+  const tier1Top = bodyTop - tier1H;
+  const tier2Top = tier1Top - tier2H;
+  const spireTop = tier2Top - spireH;
+
+  ctx.fillStyle = '#374465';
+  ctx.fillRect(x, bodyTop, w, bodyH);
+  ctx.fillRect(x + w * 0.2, tier1Top, w * 0.6, tier1H);
+  ctx.fillRect(x + w * 0.325, tier2Top, w * 0.35, tier2H);
+
+  ctx.strokeStyle = '#374465';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, tier2Top);
+  ctx.lineTo(x + w / 2, spireTop);
+  ctx.stroke();
+
+  skylineWindows(x, bodyTop, w, baseY);
+}
+
+function drawTaperedSpire(x, baseY, w, h) {
+  const bodyH = h * 0.78, spireH = h * 0.22;
+  const bodyTop = baseY - bodyH;
+  const apexY = bodyTop - spireH;
+
+  ctx.fillStyle = '#465a80';
+  ctx.beginPath();
+  ctx.moveTo(x, baseY);
+  ctx.lineTo(x + w, baseY);
+  ctx.lineTo(x + w * 0.68, bodyTop);
+  ctx.lineTo(x + w * 0.32, bodyTop);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = '#465a80';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, bodyTop);
+  ctx.lineTo(x + w / 2, apexY);
+  ctx.stroke();
+
+  skylineWindows(x + w * 0.12, bodyTop, w * 0.76, baseY);
+}
+
+function drawSteppedCrown(x, baseY, w, h) {
+  const bodyH = h * 0.6, stepH = h * 0.1, spireH = h * 0.1;
+  const bodyTop = baseY - bodyH;
+
+  ctx.fillStyle = '#40507a';
+  ctx.fillRect(x, bodyTop, w, bodyH);
+
+  let prevTop = bodyTop;
+  const insets = [0.08, 0.2, 0.34, 0.5];
+  for (let i = 0; i < 3; i++) {
+    const stepTop = prevTop - stepH;
+    const inA = insets[i], inB = insets[i + 1];
+    ctx.beginPath();
+    ctx.moveTo(x + w * inA, prevTop);
+    ctx.lineTo(x + w * (1 - inA), prevTop);
+    ctx.lineTo(x + w * (1 - inB), stepTop);
+    ctx.lineTo(x + w * inB, stepTop);
+    ctx.closePath();
+    ctx.fill();
+    prevTop = stepTop;
+  }
+
+  ctx.strokeStyle = '#40507a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, prevTop);
+  ctx.lineTo(x + w / 2, prevTop - spireH);
+  ctx.stroke();
+
+  skylineWindows(x, bodyTop, w, baseY);
+}
+
+function drawSkylineBlock(baseX, baseY) {
+  drawFlatBuilding(baseX + 10, baseY, 40, 100);
+  drawTieredTower(baseX + 55, baseY, 55, 190);
+  drawFlatBuilding(baseX + 120, baseY, 45, 85);
+  drawFlatBuilding(baseX + 175, baseY, 55, 130);
+  drawTaperedSpire(baseX + 240, baseY, 45, 210);
+  drawFlatBuilding(baseX + 295, baseY, 55, 110);
+  drawSteppedCrown(baseX + 360, baseY, 50, 170);
+  drawFlatBuilding(baseX + 420, baseY, 42, 95);
+  drawFlatBuilding(baseX + 470, baseY, 38, 125);
+}
+
+function drawSkyline() {
+  const baseY = H - GROUND_HEIGHT;
+  const scrollX = (frame * SCROLL_SPEED * 0.35) % SKYLINE_PATTERN_W;
+  ctx.save();
+  for (let x = -scrollX - SKYLINE_PATTERN_W; x < W + SKYLINE_PATTERN_W; x += SKYLINE_PATTERN_W) {
+    drawSkylineBlock(x, baseY);
+  }
+  ctx.restore();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawClouds();
+  drawSkyline();
+  for (const t of towers) drawTower(t);
+  drawGround();
+  if (state !== 'dead') drawPlane();
+  drawParticles();
+}
+
+function loop() {
+  update();
+  updateParticles();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    flap();
+  }
+});
+canvas.addEventListener('mousedown', flap);
+canvas.addEventListener('touchstart', (e) => { e.preventDefault(); flap(); }, { passive: false });
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(() => {});
+  });
+}
+
+best = loadBest();
+reset();
+loop();
+</script>
+</body>
+</html>
